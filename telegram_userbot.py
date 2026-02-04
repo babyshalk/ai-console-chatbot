@@ -73,9 +73,8 @@ async def handler(event):
     # Using format from Memory_bot.py
     history.append(("user", user_message))
 
-    try:
-        # Indicate typing (optional, but good UX)
-        async with client.action(chat_id, 'typing'):
+    async def generate_and_reply():
+        try:
             # Invoke LLM
             # We use ainvoke for async execution to avoid blocking the event loop
             if hasattr(llm, 'ainvoke'):
@@ -91,9 +90,24 @@ async def handler(event):
 
             # Reply
             await event.reply(ai_response)
+        except Exception as e:
+            print(f"Error in LLM generation/reply: {e}")
+
+    try:
+        # Indicate typing (optional, but good UX)
+        # Use event.input_chat if available, as it works better for actions than raw ID
+        entity = event.input_chat if event.input_chat else chat_id
+
+        try:
+            async with client.action(entity, 'typing'):
+                await generate_and_reply()
+        except Exception as action_error:
+            # If action fails (e.g. entity lookup fail), try to reply anyway
+            print(f"Typing action failed: {action_error}. Proceeding without typing status.")
+            await generate_and_reply()
 
     except Exception as e:
-        print(f"Error generating response: {e}")
+        print(f"Error handling message: {e}")
         # Optionally reply with error (uncomment if debug needed)
         # await event.reply(f"Error: {str(e)}")
 
